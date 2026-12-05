@@ -7,14 +7,14 @@ import streamlit as st
 # campaña se elimina (detengase con app.py). La configuración está hardcodeada
 # aquí para que borrar el archivo elimine todo el tracking.
 #
-# Campaña vigente: puntos acumulados por punto de venta, del 4 al 10 de
-# noviembre de 2026. El premio es el del nivel más alto alcanzado (no acumulativo).
+# Campaña vigente: puntos acumulados por punto de venta, del 4 al 11 de
+# diciembre de 2026. El premio es el del nivel más alto alcanzado (no acumulativo).
 
-NOMBRE_CAMPANA = "¡Iniciamos Temporada con TODA!"
-SUBTITULO_CAMPANA = "¡Tu esfuerzo tiene premio!"
-FECHA_INICIO = datetime.date(2026, 11, 4)
-FECHA_FIN = datetime.date(2026, 11, 10)
-MES_CAMPANA = "Noviembre"
+NOMBRE_CAMPANA = "¡Temporada de recompensas!"
+SUBTITULO_CAMPANA = "¡Demuestra tu talento y supera tus límites!"
+FECHA_INICIO = datetime.date(2026, 12, 4)
+FECHA_FIN = datetime.date(2026, 12, 11)
+MES_CAMPANA = "Diciembre"
 
 REGLA_CIERRE = (
     "El premio corresponde al nivel más alto alcanzado según los puntos acumulados "
@@ -24,25 +24,28 @@ REGLA_CIERRE = (
 # Escala de premios por puntos (de mayor a menor). El premio puede ser un monto
 # en pesos (int) o el nombre de un producto (str).
 NIVELES = [
-    {"puntos": 120, "premio": 1000000},
-    {"puntos": 110, "premio": 900000},
-    {"puntos": 100, "premio": 800000},
-    {"puntos": 90, "premio": 700000},
-    {"puntos": 80, "premio": 500000},
-    {"puntos": 70, "premio": "Smartwatch Jincase"},
-    {"puntos": 60, "premio": "Smartwatch Honor"},
-    {"puntos": 50, "premio": "Audífonos Jincase"},
-    {"puntos": 40, "premio": "Tarjeta Adidas"},
+    {"puntos": 90, "premio": 1000000},
+    {"puntos": 80, "premio": 800000},
+    {"puntos": 70, "premio": 500000},
+    {"puntos": 60, "premio": 400000},
+    {"puntos": 50, "premio": 300000},
+    {"puntos": 40, "premio": 200000},
+    {"puntos": 30, "premio": 100000},
 ]
 
 # Reglas de puntos por tipo de venta.
+PUNTOS_IPHONE = 8
 PUNTOS_EQUIPO_BAJO = 1
 PUNTOS_EQUIPO_ALTO = 2
-UMBRAL_EQUIPO_ALTO = 1501000
+UMBRAL_EQUIPO_ALTO = 1500000
 
-PUNTOS_DTH = 2
+PUNTOS_DTH = 1
 PUNTOS_POSPAGO = 2
 PUNTOS_ACCESO = 3
+PUNTOS_CLARO_UP = 2
+
+# Referencia exacta con la que se debe registrar el iPhone para que sume puntos.
+REFERENCIA_IPHONE = "iPhone 16 E"
 
 # Tipos de venta que corresponden a equipos (se puntúan por valor).
 TIPOS_EQUIPO = [
@@ -56,12 +59,19 @@ TIPOS_EQUIPO = [
 
 # Desglose de puntos para mostrar en pantalla (clave -> etiqueta).
 DESGLOSE_COLUMNAS = {
+    "iphone": "iPhone 16 E",
     "equipos_1pt": "Eq. 1 pto",
     "equipos_2pt": "Eq. 2 ptos",
     "dth": "DTH",
     "pospagos": "Pospagos",
     "accesos": "Accesos",
+    "claro_up": "Claro Up",
 }
+
+
+def _normalizar_referencia(referencia):
+    """Normaliza la referencia para comparar sin espacios ni mayúsculas."""
+    return "".join(str(referencia or "").split()).upper()
 
 
 def consultar_ventas_pdv(cliente, pdv):
@@ -74,7 +84,7 @@ def consultar_ventas_pdv(cliente, pdv):
             cliente.table("ventas")
             .select(
                 "punto_venta, fecha_venta, tipo_venta, "
-                "valor_equipo_claro, acceso"
+                "valor_equipo_claro, acceso, referencia, claro_up"
             )
             .eq("punto_venta", pdv)
             .gte("fecha_venta", FECHA_INICIO.isoformat())
@@ -99,18 +109,28 @@ def calcular_puntos(ventas):
     """Calcula los puntos de la campaña para un conjunto de ventas.
 
     Reglas:
-      - Equipos con valor < $1.501.000: 1 punto.
-      - Equipos con valor >= $1.501.000: 2 puntos.
-      - DTH (Hogar sin acceso): 2 puntos.
+      - iPhone 16 E (Referencia del Equipo): 8 puntos.
+      - Equipos con valor < $1.500.000: 1 punto.
+      - Equipos con valor >= $1.500.000: 2 puntos.
+      - DTH (Hogar sin acceso): 1 punto.
       - Pospagos: 2 puntos.
       - Accesos (Hogar con acceso == 'SI'): 3 puntos.
+      - Claro Up: 2 puntos.
+
+    El iPhone se identifica por la casilla "Referencia del Equipo" y, cuando
+    aplica, reemplaza los puntos de equipo (no se suman ambos).
 
     Devuelve dict con el desglose y el total en la clave ``puntos``.
     """
+    referencia_iphone = _normalizar_referencia(REFERENCIA_IPHONE)
     desglose = {clave: 0 for clave in DESGLOSE_COLUMNAS}
     for venta in ventas:
         tv = venta.get("tipo_venta")
-        if tv == "Postpago":
+        es_iphone = _normalizar_referencia(venta.get("referencia")) == referencia_iphone
+
+        if es_iphone:
+            desglose["iphone"] += 1
+        elif tv == "Postpago":
             desglose["pospagos"] += 1
         elif tv == "Hogar":
             if str(venta.get("acceso") or "").strip().upper() == "SI":
@@ -127,12 +147,17 @@ def calcular_puntos(ventas):
             elif valor > 0:
                 desglose["equipos_1pt"] += 1
 
+        if venta.get("claro_up") is True or str(venta.get("claro_up")).lower() == "true":
+            desglose["claro_up"] += 1
+
     desglose["puntos"] = (
-        desglose["equipos_1pt"] * PUNTOS_EQUIPO_BAJO
+        desglose["iphone"] * PUNTOS_IPHONE
+        + desglose["equipos_1pt"] * PUNTOS_EQUIPO_BAJO
         + desglose["equipos_2pt"] * PUNTOS_EQUIPO_ALTO
         + desglose["dth"] * PUNTOS_DTH
         + desglose["pospagos"] * PUNTOS_POSPAGO
         + desglose["accesos"] * PUNTOS_ACCESO
+        + desglose["claro_up"] * PUNTOS_CLARO_UP
     )
     return desglose
 
@@ -260,12 +285,18 @@ def render_meta_volante(cliente, pdv, nombre_pdv):
     st.markdown("### 🎯 Puntos por tipo de venta")
     st.markdown(
         f"""
+        - iPhone 16 E: **{PUNTOS_IPHONE} puntos**
         - Equipos menores a $1.500.000: **{PUNTOS_EQUIPO_BAJO} punto**
-        - Equipos mayores a $1.501.000: **{PUNTOS_EQUIPO_ALTO} puntos**
-        - DTH: **{PUNTOS_DTH} puntos**
+        - Equipos superiores a $1.500.000: **{PUNTOS_EQUIPO_ALTO} puntos**
+        - DTH: **{PUNTOS_DTH} punto**
         - Pospagos: **{PUNTOS_POSPAGO} puntos**
         - Accesos: **{PUNTOS_ACCESO} puntos**
+        - Claro Up: **{PUNTOS_CLARO_UP} puntos**
         """
+    )
+    st.warning(
+        f"📌 Las ventas de iPhone deben registrarse con la **Referencia del Equipo** "
+        f"exactamente como **{REFERENCIA_IPHONE}** para sumar {PUNTOS_IPHONE} puntos."
     )
 
     resumen = pd.DataFrame([{
@@ -307,7 +338,7 @@ def resumen_meta_volante(cliente, pdv_disponibles):
     try:
         respuesta = (
             cliente.table("ventas")
-            .select("punto_venta, fecha_venta, tipo_venta, valor_equipo_claro, acceso")
+            .select("punto_venta, fecha_venta, tipo_venta, valor_equipo_claro, acceso, referencia, claro_up")
             .gte("fecha_venta", FECHA_INICIO.isoformat())
             .lte("fecha_venta", FECHA_FIN.isoformat())
             .execute()
@@ -399,8 +430,8 @@ def resumen_meta_volante(cliente, pdv_disponibles):
     )
 
     st.caption(
-        "Puntos: equipo < $1.501.000 = 1 · equipo ≥ $1.501.000 = 2 · "
-        "DTH = 2 · Pospago = 2 · Acceso = 3. "
+        "Puntos: iPhone 16 E = 8 · equipo < $1.500.000 = 1 · equipo ≥ $1.500.000 = 2 · "
+        "DTH = 1 · Pospago = 2 · Acceso = 3 · Claro Up = 2. "
         f"Se resaltan los PDV con al menos {minimo} puntos."
     )
 
@@ -436,7 +467,7 @@ def resultados_meta_volante(cliente, pdv_disponibles):
     )
 
     respuesta = cliente.table("ventas").select(
-        "punto_venta, fecha_venta, tipo_venta, valor_equipo_claro, acceso"
+        "punto_venta, fecha_venta, tipo_venta, valor_equipo_claro, acceso, referencia, claro_up"
     ).gte("fecha_venta", FECHA_INICIO.isoformat()).lte("fecha_venta", FECHA_FIN.isoformat()).execute()
     ventas_totales = respuesta.data or []
 

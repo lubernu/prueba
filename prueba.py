@@ -390,6 +390,7 @@ if "meta_volante_visto" not in st.session_state:
 # ================= DATOS DE EJEMPLO (PDVs) =================
 pdv_disponibles = {
     "ARCA": "ARCABUCO",
+    "BELE": "BELEN",
     "COOS": "COOSERVICIOS",
     "GACH": "GACHANTIVA",
     "GARA": "GARAGOA",

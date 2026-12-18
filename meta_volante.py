@@ -1,540 +1,878 @@
 import datetime
+
 import pandas as pd
 import streamlit as st
 
-# ================= CONFIGURACIÓN DE LA CAMPAÑA (Meta Volante) =================
-# Este archivo es un módulo independiente de corta duración: al terminar la
-# campaña se elimina (detengase con app.py). La configuración está hardcodeada
-# aquí para que borrar el archivo elimine todo el tracking.
+# ================= METAS VOLANTES SIMULTÁNEAS (DICIEMBRE 2026) =================
+# Módulo temporal de campañas. Al terminar, se elimina este archivo y se quitan
+# los bloques try/except ImportError de app.py.
 #
-# Campaña vigente: puntos acumulados por punto de venta, del 4 al 11 de
-# diciembre de 2026. El premio es el del nivel más alto alcanzado (no acumulativo).
+# Campañas vigentes:
+#   1. Incentivo Navideño (créditos)     14 al 21 de diciembre  -> por PDV
+#   2. Incentivo Pospago                 16 al 23 de diciembre  -> por PDV
+#   3. Bono Especial Kit                 15 al 20 de diciembre  -> por asesor
+#   4. Calendario de Adviento Oppo       1 al 31 de diciembre   -> por PDV
 
-NOMBRE_CAMPANA = "¡Temporada de recompensas!"
-SUBTITULO_CAMPANA = "¡Demuestra tu talento y supera tus límites!"
-FECHA_INICIO = datetime.date(2026, 12, 4)
-FECHA_FIN = datetime.date(2026, 12, 11)
-MES_CAMPANA = "Diciembre"
+FECHA_MIN = datetime.date(2026, 12, 1)
+FECHA_MAX = datetime.date(2026, 12, 31)
 
-REGLA_CIERRE = (
-    "El premio corresponde al nivel más alto alcanzado según los puntos acumulados "
-    "(no acumulativo)."
-)
+# ---- 1. Incentivo Navideño (créditos) ----
+NAVIDENA_INICIO = datetime.date(2026, 12, 14)
+NAVIDENA_FIN = datetime.date(2026, 12, 21)
+NAVIDENA_META = 10
+NAVIDENA_BONO_UNIDAD = 10000
+NAVIDENA_FINANCIERAS = {"CELYA", "PAYJOY", "ALOCREDIT"}
 
-# Escala de premios por puntos (de mayor a menor). El premio puede ser un monto
-# en pesos (int) o el nombre de un producto (str).
-NIVELES = [
-    {"puntos": 90, "premio": 1000000},
-    {"puntos": 80, "premio": 800000},
-    {"puntos": 70, "premio": 500000},
-    {"puntos": 60, "premio": 400000},
-    {"puntos": 50, "premio": 300000},
-    {"puntos": 40, "premio": 200000},
-    {"puntos": 30, "premio": 100000},
+# ---- 2. Incentivo Pospago ----
+POSPAGO_INICIO = datetime.date(2026, 12, 16)
+POSPAGO_FIN = datetime.date(2026, 12, 23)
+POSPAGO_NIVELES = [
+    {"cantidad": 50, "premio": "1 TV de 40\""},
+    {"cantidad": 40, "premio": "Cena navideña + $500.000"},
+    {"cantidad": 30, "premio": "Cena navideña + $300.000"},
+    {"cantidad": 20, "premio": "Cena navideña + $200.000"},
+    {"cantidad": 15, "premio": "1 vajilla"},
 ]
 
-# Reglas de puntos por tipo de venta.
-PUNTOS_IPHONE = 8
-PUNTOS_EQUIPO_BAJO = 1
-PUNTOS_EQUIPO_ALTO = 2
-UMBRAL_EQUIPO_ALTO = 1500000
+# ---- 3. Bono Especial Kit ----
+BONO_KIT_INICIO = datetime.date(2026, 12, 15)
+BONO_KIT_FIN = datetime.date(2026, 12, 20)
+BONO_KIT_VALOR = 10000
+SERIALES_BONO = frozenset({
+    "865708080955612",
+    "865708081076509",
+    "865708081139794",
+    "865708080956131",
+    "865708081066468",
+    "865708080949185",
+    "865708080949946",
+    "865708080949250",
+    "865708080956149",
+    "865708081076913",
+    "865708080955539",
+    "865708081076046",
+    "865708080956172",
+    "865708081076947",
+    "865708081172555",
+    "865708081036263",
+    "865708081038152",
+    "865708081020697",
+    "865708081066955",
+    "865708081020853",
+    "865708081140156",
+    "865708081019889",
+    "354549780400055",
+    "354549780173934",
+    "869371080092674",
+    "868693080052296",
+    "868693080149373",
+    "868693080241378",
+    "868693080241097",
+    "868693080241501",
+    "868693080241337",
+    "868693080193504",
+    "868693080241394",
+    "868693080241261",
+    "868693080241428",
+    "351487541255786",
+    "351487541270355",
+    "351487541254516",
+    "351487541257352",
+    "351487541255729",
+    "354555939520883",
+    "354555939629494",
+    "354555939553645",
+    "354555939545310",
+    "354555939521030",
+    "865569082118025",
+    "865569082085729",
+    "865569085185088",
+    "864995070905605",
+    "864995070884586",
+    "864995070926288",
+    "864995070896739",
+    "864995070897620",
+    "864995070847104",
+    "864995070807462",
+    "864995070831595",
+    "864995070851544",
+    "864995070807843",
+})
 
-PUNTOS_DTH = 1
-PUNTOS_POSPAGO = 2
-PUNTOS_ACCESO = 3
-PUNTOS_CLARO_UP = 2
+# ---- 4. Calendario de Adviento Oppo ----
+OPPO_INICIO = datetime.date(2026, 12, 1)
+OPPO_FIN = datetime.date(2026, 12, 31)
+OPPO_PDV_META_4 = {"GARA", "MIRA"}
+OPPO_PDV_META_5 = {"VILL", "SAMA"}
+OPPO_META_DEFECTO = 3
 
-# Referencia exacta con la que se debe registrar el iPhone para que sume puntos.
-REFERENCIA_IPHONE = "iPhone 16 E"
-
-# Tipos de venta que corresponden a equipos (se puntúan por valor).
-TIPOS_EQUIPO = [
-    "Kit Contado",
-    "Kit a Cuotas",
-    "Reposicion a Cuotas",
-    "Reposicion cargo a la factura",
-    "Reposicion pago Inmediato",
-    "Tecnologia",
-]
-
-# Desglose de puntos para mostrar en pantalla (clave -> etiqueta).
-DESGLOSE_COLUMNAS = {
-    "iphone": "iPhone 16 E",
-    "equipos_1pt": "Eq. 1 pto",
-    "equipos_2pt": "Eq. 2 ptos",
-    "dth": "DTH",
-    "pospagos": "Pospagos",
-    "accesos": "Accesos",
-    "claro_up": "Claro Up",
-}
+ZONA_COLOMBIA = datetime.timezone(datetime.timedelta(hours=-5))
 
 
-def _normalizar_referencia(referencia):
-    """Normaliza la referencia para comparar sin espacios ni mayúsculas."""
-    return "".join(str(referencia or "").split()).upper()
+# ================= UTILIDADES =================
+def _norm(valor):
+    """Normaliza a string en mayúsculas, sin espacios externos."""
+    return str(valor or "").strip().upper()
 
 
-def consultar_ventas_pdv(cliente, pdv):
-    """Consulta todas las ventas del PDV dentro del rango de la campaña.
+def _norm_imei(valor):
+    """Normaliza IMEI/serial quitando el sufijo .0 que dejan los floats."""
+    texto = _norm(valor)
+    if texto.endswith(".0"):
+        texto = texto[:-2]
+    return texto
 
-    Si viene fuera de rango o sin conexión, devuelve lista vacía.
-    """
+
+def _pesos(valor):
+    return f"${int(valor or 0):,}".replace(",", ".")
+
+
+def _en_rango(venta, inicio, fin):
+    fecha = venta.get("fecha_venta")
+    return isinstance(fecha, datetime.date) and inicio <= fecha <= fin
+
+
+def _estado_campana(inicio, fin, hoy):
+    if hoy < inicio:
+        return "no_iniciada"
+    if hoy > fin:
+        return "finalizada"
+    return "en_curso"
+
+
+def _aviso_estado(estado):
+    if estado == "no_iniciada":
+        st.info("La campaña aún no ha comenzado.")
+        return True
+    if estado == "finalizada":
+        st.info("La campaña ya finalizó.")
+        return True
+    return False
+
+
+def _cabecera_campana(titulo, subtitulo, inicio, fin):
+    st.markdown(
+        f"""
+        <div style="padding:16px; border:1px solid #DA291C; border-radius:10px;
+                    background:linear-gradient(135deg,#FFF0EF,#FFFFFF);">
+            <div style="font-size:22px; font-weight:bold; color:#DA291C;">{titulo}</div>
+            <div style="font-size:15px; color:#DA291C; margin-top:2px;">{subtitulo}</div>
+            <div style="font-size:13px; color:#666; margin-top:6px;">
+                Del {inicio.day} al {fin.day} de diciembre de {inicio.year}
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def _consultar_ventas(cliente, desde, hasta):
+    """Consulta las ventas del rango. Devuelve None si falla la consulta."""
     try:
         respuesta = (
             cliente.table("ventas")
             .select(
-                "punto_venta, fecha_venta, tipo_venta, "
-                "valor_equipo_claro, acceso, referencia, claro_up"
+                "punto_venta, fecha_venta, created_at, tipo_venta, referencia, imei, "
+                "financiera, financiado, valor_credito, nombre_vendedor, cedula_vendedor"
             )
-            .eq("punto_venta", pdv)
-            .gte("fecha_venta", FECHA_INICIO.isoformat())
-            .lte("fecha_venta", FECHA_FIN.isoformat())
+            .gte("fecha_venta", desde.isoformat())
+            .lte("fecha_venta", hasta.isoformat())
             .execute()
         )
         ventas = respuesta.data or []
-        # Normalizar fechas a datetime.date (vienen como string ISO)
-        for v in ventas:
-            try:
-                fv = v.get("fecha_venta")
-                if isinstance(fv, str):
-                    v["fecha_venta"] = datetime.date.fromisoformat(fv[:10])
-            except (ValueError, TypeError):
-                v["fecha_venta"] = None
+        for venta in ventas:
+            fecha = venta.get("fecha_venta")
+            if isinstance(fecha, str):
+                try:
+                    venta["fecha_venta"] = datetime.date.fromisoformat(fecha[:10])
+                except ValueError:
+                    venta["fecha_venta"] = None
         return ventas
     except Exception:
-        return []
+        return None
 
 
-def calcular_puntos(ventas):
-    """Calcula los puntos de la campaña para un conjunto de ventas.
-
-    Reglas:
-      - iPhone 16 E (Referencia del Equipo): 8 puntos.
-      - Equipos con valor < $1.500.000: 1 punto.
-      - Equipos con valor >= $1.500.000: 2 puntos.
-      - DTH (Hogar sin acceso): 1 punto.
-      - Pospagos: 2 puntos.
-      - Accesos (Hogar con acceso == 'SI'): 3 puntos.
-      - Claro Up: 2 puntos.
-
-    El iPhone se identifica por la casilla "Referencia del Equipo" y, cuando
-    aplica, reemplaza los puntos de equipo (no se suman ambos).
-
-    Devuelve dict con el desglose y el total en la clave ``puntos``.
-    """
-    referencia_iphone = _normalizar_referencia(REFERENCIA_IPHONE)
-    desglose = {clave: 0 for clave in DESGLOSE_COLUMNAS}
+def _todos_los_pdv(ventas, pdv_disponibles):
+    todos = dict(pdv_disponibles or {})
     for venta in ventas:
-        tv = venta.get("tipo_venta")
-        es_iphone = _normalizar_referencia(venta.get("referencia")) == referencia_iphone
+        pdv = _norm(venta.get("punto_venta"))
+        if pdv:
+            todos.setdefault(pdv, pdv)
+    return todos
 
-        if es_iphone:
-            desglose["iphone"] += 1
-        elif tv == "Postpago":
-            desglose["pospagos"] += 1
-        elif tv == "Hogar":
-            if str(venta.get("acceso") or "").strip().upper() == "SI":
-                desglose["accesos"] += 1
-            else:
-                desglose["dth"] += 1
-        elif tv in TIPOS_EQUIPO:
-            try:
-                valor = float(venta.get("valor_equipo_claro") or 0)
-            except (TypeError, ValueError):
-                valor = 0
-            if valor >= UMBRAL_EQUIPO_ALTO:
-                desglose["equipos_2pt"] += 1
-            elif valor > 0:
-                desglose["equipos_1pt"] += 1
 
-        if venta.get("claro_up") is True or str(venta.get("claro_up")).lower() == "true":
-            desglose["claro_up"] += 1
+# ================= 1. INCENTIVO NAVIDEÑO =================
+def _creditos_navidena(ventas):
+    total = 0
+    for venta in ventas:
+        financiera = _norm(venta.get("financiera")).replace(" ", "")
+        if financiera in NAVIDENA_FINANCIERAS:
+            total += 1
+    return total
 
-    desglose["puntos"] = (
-        desglose["iphone"] * PUNTOS_IPHONE
-        + desglose["equipos_1pt"] * PUNTOS_EQUIPO_BAJO
-        + desglose["equipos_2pt"] * PUNTOS_EQUIPO_ALTO
-        + desglose["dth"] * PUNTOS_DTH
-        + desglose["pospagos"] * PUNTOS_POSPAGO
-        + desglose["accesos"] * PUNTOS_ACCESO
-        + desglose["claro_up"] * PUNTOS_CLARO_UP
+
+def _bono_navidena(creditos):
+    if creditos < NAVIDENA_META:
+        return 0
+    return creditos * NAVIDENA_BONO_UNIDAD
+
+
+def _render_navidena(ventas, hoy):
+    creditos = _creditos_navidena(
+        [v for v in ventas if _en_rango(v, NAVIDENA_INICIO, NAVIDENA_FIN)]
     )
-    return desglose
+    bono = _bono_navidena(creditos)
+    estado = _estado_campana(NAVIDENA_INICIO, NAVIDENA_FIN, hoy)
+
+    _cabecera_campana(
+        "Incentivo Navideño",
+        "Celya · Payjoy · Aló Credit",
+        NAVIDENA_INICIO,
+        NAVIDENA_FIN,
+    )
+    if _aviso_estado(estado):
+        return
+
+    col_creditos, col_meta, col_bono = st.columns(3)
+    col_creditos.metric("Créditos", creditos)
+    col_meta.metric("Meta", NAVIDENA_META)
+    col_bono.metric("Bono", _pesos(bono))
+    st.progress(min(creditos / NAVIDENA_META, 1.0))
+
+    if creditos < NAVIDENA_META:
+        faltan = NAVIDENA_META - creditos
+        st.caption(
+            f"Faltan **{faltan} créditos** para desbloquear el bono de "
+            f"{_pesos(NAVIDENA_BONO_UNIDAD)} por crédito."
+        )
+    else:
+        st.success(
+            f"Bono desbloqueado: {creditos} créditos × "
+            f"{_pesos(NAVIDENA_BONO_UNIDAD)} = **{_pesos(bono)}**."
+        )
+
+    st.caption(
+        f"El bono es de {_pesos(NAVIDENA_BONO_UNIDAD)} por cada crédito realizado "
+        f"con Celya, Payjoy o Aló Credit, a partir de {NAVIDENA_META} créditos "
+        f"(incluidos los primeros {NAVIDENA_META})."
+    )
 
 
-def nivel_alcanzado(puntos):
-    """Devuelve el nivel de premio más alto alcanzado (o None)."""
-    for nivel in NIVELES:
-        if puntos >= nivel["puntos"]:
+# ================= 2. INCENTIVO POSPAGO =================
+def _contar_pospagos(ventas):
+    return sum(1 for venta in ventas if _norm(venta.get("tipo_venta")) == "POSTPAGO")
+
+
+def _nivel_pospago(cantidad):
+    for nivel in POSPAGO_NIVELES:
+        if cantidad >= nivel["cantidad"]:
             return nivel
     return None
 
 
-def siguiente_nivel(puntos):
-    """Devuelve el siguiente nivel por alcanzar (o None si ya es el máximo)."""
-    pendientes = [n for n in NIVELES if puntos < n["puntos"]]
+def _siguiente_nivel_pospago(cantidad):
+    pendientes = [n for n in POSPAGO_NIVELES if cantidad < n["cantidad"]]
     return pendientes[-1] if pendientes else None
 
 
-def formatear_premio(premio):
-    """Formatea un premio: monto en pesos o nombre de producto."""
-    if isinstance(premio, (int, float)):
-        return f"${int(premio):,}".replace(",", ".")
-    return str(premio)
-
-
-def _encabezado(titulo, subtitulo):
-    st.markdown(
-        f"""
-        <div style="text-align:center; padding:24px; border:2px solid #DA291C;
-                    border-radius:12px; background:linear-gradient(135deg,#FFF0EF,#FFFFFF);">
-            <div style="font-size:30px; font-weight:bold; color:#DA291C;">
-                🏆 {titulo}
-            </div>
-            <div style="font-size:18px; color:#DA291C; margin-top:4px;">
-                {subtitulo}
-            </div>
-            <div style="font-size:15px; color:#666; margin-top:10px;">
-                Del {FECHA_INICIO.day} al {FECHA_FIN.day} de {MES_CAMPANA}
-            </div>
-            <div style="font-size:13px; color:#888; margin-top:4px; font-style:italic;">
-                {REGLA_CIERRE}
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+def _render_pospago(ventas, hoy):
+    cantidad = _contar_pospagos(
+        [v for v in ventas if _en_rango(v, POSPAGO_INICIO, POSPAGO_FIN)]
     )
+    estado = _estado_campana(POSPAGO_INICIO, POSPAGO_FIN, hoy)
+    nivel = _nivel_pospago(cantidad)
 
-
-def _tabla_niveles(puntos):
-    """Tabla con la escala de premios y el estado de cada nivel."""
-    filas = []
-    for nivel in NIVELES:
-        cumplido = puntos >= nivel["puntos"]
-        filas.append({
-            "Puntos": nivel["puntos"],
-            "Premio": formatear_premio(nivel["premio"]),
-            "Estado": "✓ Alcanzado" if cumplido else "Pendiente",
-        })
-    st.dataframe(
-        pd.DataFrame(filas),
-        use_container_width=True,
-        hide_index=True,
-        column_config={
-            "Puntos": st.column_config.NumberColumn("Puntos"),
-            "Premio": st.column_config.TextColumn("Premio"),
-            "Estado": st.column_config.TextColumn("Estado"),
-        },
+    _cabecera_campana(
+        "Incentivo Pospago",
+        "Tu esfuerzo tiene premio",
+        POSPAGO_INICIO,
+        POSPAGO_FIN,
     )
-
-
-def render_meta_volante(cliente, pdv, nombre_pdv):
-    """Muestra el tracking de la Meta Volante para el PDV seleccionado.
-
-    Llamada desde app.py tras elegir PDV (pantalla intermedia). Si hoy está
-    fuera del rango de la campaña, muestra un aviso y no renderiza.
-    """
-    hoy = datetime.date.today()
-
-    st.markdown("<div style='height: 30px;'></div>", unsafe_allow_html=True)
-    _encabezado(NOMBRE_CAMPANA, SUBTITULO_CAMPANA)
-
-    if hoy < FECHA_INICIO or hoy > FECHA_FIN:
-        st.info("📅 La campaña Meta Volante no está activa en esta fecha.")
+    if _aviso_estado(estado):
         return
 
-    st.markdown(
-        f"""
-        <div class="nombre-vendedor" style="margin-top:18px;">
-            📍 Punto de Venta: {nombre_pdv} ({pdv})
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    col_pospagos, col_premio = st.columns(2)
+    col_pospagos.metric("Pospagos", cantidad)
+    col_premio.metric("Premio actual", nivel["premio"] if nivel else "Sin premio")
+    st.progress(min(cantidad / POSPAGO_NIVELES[0]["cantidad"], 1.0))
 
-    ventas_pdv = consultar_ventas_pdv(cliente, pdv)
-    desglose = calcular_puntos(ventas_pdv)
-    puntos = desglose["puntos"]
-
-    st.markdown("---")
-
-    col_puntos, col_premio = st.columns([1, 1])
-    with col_puntos:
-        st.metric("PUNTOS ACUMULADOS", f"{puntos}")
-    with col_premio:
-        nivel = nivel_alcanzado(puntos)
-        if nivel is not None:
-            st.metric("PREMIO ACTUAL", formatear_premio(nivel["premio"]))
-        else:
-            minimo = NIVELES[-1]["puntos"]
-            st.metric("PREMIO ACTUAL", "Sin premio", help=f"Necesitas al menos {minimo} puntos")
-
-    progreso = min(puntos / NIVELES[0]["puntos"], 1.0)
-    st.progress(progreso)
-
-    cercano = siguiente_nivel(puntos)
-    if cercano is not None:
-        faltan = cercano["puntos"] - puntos
+    siguiente = _siguiente_nivel_pospago(cantidad)
+    if siguiente is not None:
+        faltan = siguiente["cantidad"] - cantidad
         st.caption(
-            f"Faltan **{faltan} puntos** para alcanzar "
-            f"**{formatear_premio(cercano['premio'])}** ({cercano['puntos']} puntos)."
+            f"Faltan **{faltan} pospagos** para alcanzar "
+            f"**{siguiente['premio']}** ({siguiente['cantidad']} pospagos)."
         )
     else:
-        st.success("🏁 ¡Nivel máximo alcanzado!")
+        st.success("Nivel máximo alcanzado.")
 
-    st.markdown("### 🎯 Puntos por tipo de venta")
-    st.markdown(
-        f"""
-        - iPhone 16 E: **{PUNTOS_IPHONE} puntos**
-        - Equipos menores a $1.500.000: **{PUNTOS_EQUIPO_BAJO} punto**
-        - Equipos superiores a $1.500.000: **{PUNTOS_EQUIPO_ALTO} puntos**
-        - DTH: **{PUNTOS_DTH} punto**
-        - Pospagos: **{PUNTOS_POSPAGO} puntos**
-        - Accesos: **{PUNTOS_ACCESO} puntos**
-        - Claro Up: **{PUNTOS_CLARO_UP} puntos**
-        """
-    )
-    st.warning(
-        f"📌 Las ventas de iPhone deben registrarse con la **Referencia del Equipo** "
-        f"exactamente como **{REFERENCIA_IPHONE}** para sumar {PUNTOS_IPHONE} puntos."
+    filas = [
+        {
+            "Pospagos": n["cantidad"],
+            "Premio": n["premio"],
+            "Estado": "Alcanzado" if cantidad >= n["cantidad"] else "Pendiente",
+        }
+        for n in POSPAGO_NIVELES
+    ]
+    st.dataframe(pd.DataFrame(filas), hide_index=True)
+
+    st.caption(
+        "El premio corresponde al nivel más alto alcanzado según el número de "
+        "pospagos registrados en la campaña (no acumulativo)."
     )
 
-    resumen = pd.DataFrame([{
-        DESGLOSE_COLUMNAS[clave]: desglose[clave]
-        for clave in DESGLOSE_COLUMNAS
-    }])
-    st.dataframe(resumen, use_container_width=True, hide_index=True)
 
-    st.markdown("### 🏆 Escala de premios")
-    _tabla_niveles(puntos)
-
-    st.markdown("---")
-    st.caption(f"Ventas registradas en el PDV durante la campaña: **{len(ventas_pdv)}**")
+# ================= 3. BONO ESPECIAL KIT =================
+def _es_equipo_de_la_lista(venta):
+    return _norm_imei(venta.get("imei")) in SERIALES_BONO
 
 
-def resumen_meta_volante(cliente, pdv_disponibles):
-    """Muestra cómo va la campaña: puntos por PDV y por producto (solo admin).
+def _clave_asesor(venta):
+    cedula = _norm_imei(venta.get("cedula_vendedor"))
+    nombre = str(venta.get("nombre_vendedor") or "").strip()
+    return cedula or nombre.upper() or "SIN ASESOR", nombre or cedula or "Sin asesor"
 
-    Funciona durante y después de la campaña. Incluye una fila de totales y
-    descarga en CSV.
+
+def _bono_kit_por_asesor(ventas):
+    grupos = {}
+    for venta in ventas:
+        if not _es_equipo_de_la_lista(venta):
+            continue
+        clave, nombre = _clave_asesor(venta)
+        grupo = grupos.setdefault(
+            clave, {"cedula": clave, "nombre": nombre, "equipos": 0}
+        )
+        grupo["equipos"] += 1
+    return grupos
+
+
+def _render_bono_kit(ventas, hoy):
+    ventas_rango = [v for v in ventas if _en_rango(v, BONO_KIT_INICIO, BONO_KIT_FIN)]
+    grupos = _bono_kit_por_asesor(ventas_rango)
+    estado = _estado_campana(BONO_KIT_INICIO, BONO_KIT_FIN, hoy)
+
+    _cabecera_campana(
+        "Bono Especial Kit",
+        f"{_pesos(BONO_KIT_VALOR)} por equipo de la lista",
+        BONO_KIT_INICIO,
+        BONO_KIT_FIN,
+    )
+    if _aviso_estado(estado):
+        return
+
+    total_equipos = sum(g["equipos"] for g in grupos.values())
+    col_equipos, col_bono = st.columns(2)
+    col_equipos.metric("Equipos de la lista", total_equipos)
+    col_bono.metric("Bono total", _pesos(total_equipos * BONO_KIT_VALOR))
+
+    if not grupos:
+        st.info("Aún no hay equipos de la lista vendidos en este punto de venta.")
+    else:
+        filas = [
+            {
+                "Asesor": g["nombre"],
+                "Cédula": g["cedula"],
+                "Equipos": g["equipos"],
+                "Bono": g["equipos"] * BONO_KIT_VALOR,
+            }
+            for g in grupos.values()
+        ]
+        df = pd.DataFrame(filas).sort_values(
+            ["Equipos", "Asesor"], ascending=[False, True], ignore_index=True
+        )
+        st.dataframe(
+            df,
+            hide_index=True,
+            column_config={
+                "Bono": st.column_config.NumberColumn("Bono", format="$%.0f"),
+            },
+        )
+
+    st.caption(
+        "Aplica cualquier tipo de venta cuyo IMEI esté en la lista de seriales "
+        "en Kit. Los bonos se entregan antes del 24 de diciembre."
+    )
+
+
+# ================= 4. CALENDARIO DE ADVIENTO OPPO =================
+def _es_oppo(venta):
+    return "OPPO" in _norm(venta.get("referencia"))
+
+
+def _meta_oppo(pdv):
+    if pdv in OPPO_PDV_META_5:
+        return 5
+    if pdv in OPPO_PDV_META_4:
+        return 4
+    return OPPO_META_DEFECTO
+
+
+def _fecha_creacion(venta):
+    valor = venta.get("created_at")
+    maximo = datetime.datetime.max.replace(tzinfo=datetime.timezone.utc)
+    if not valor:
+        return maximo
+    try:
+        fecha = datetime.datetime.fromisoformat(str(valor).replace("Z", "+00:00"))
+        if fecha.tzinfo is None:
+            fecha = fecha.replace(tzinfo=datetime.timezone.utc)
+        return fecha
+    except ValueError:
+        return maximo
+
+
+def _hora_local(valor):
+    try:
+        fecha = datetime.datetime.fromisoformat(str(valor).replace("Z", "+00:00"))
+        if fecha.tzinfo is None:
+            fecha = fecha.replace(tzinfo=datetime.timezone.utc)
+        return fecha.astimezone(ZONA_COLOMBIA).strftime("%H:%M")
+    except (ValueError, TypeError):
+        return "-"
+
+
+def _ganadores_oppo_por_dia(ventas):
+    """Primer PDV que cumple su meta diaria de Oppo, según created_at."""
+    por_dia = {}
+    for venta in ventas:
+        fecha = venta.get("fecha_venta")
+        if isinstance(fecha, datetime.date):
+            por_dia.setdefault(fecha, []).append(venta)
+
+    ganadores = {}
+    for dia, ventas_dia in sorted(por_dia.items()):
+        conteo = {}
+        for venta in sorted(ventas_dia, key=_fecha_creacion):
+            pdv = _norm(venta.get("punto_venta"))
+            if not pdv:
+                continue
+            conteo[pdv] = conteo.get(pdv, 0) + 1
+            if conteo[pdv] == _meta_oppo(pdv):
+                ganadores[dia] = {
+                    "pdv": pdv,
+                    "hora": _hora_local(venta.get("created_at")),
+                }
+                break
+    return ganadores
+
+
+def _dias_hasta_hoy(inicio, fin, hoy):
+    ultimo = min(fin, hoy)
+    if ultimo < inicio:
+        return []
+    dias = []
+    dia = inicio
+    while dia <= ultimo:
+        dias.append(dia)
+        dia += datetime.timedelta(days=1)
+    return dias
+
+
+def _render_oppo(ventas, pdv, hoy):
+    ventas_oppo = [
+        v for v in ventas if _en_rango(v, OPPO_INICIO, OPPO_FIN) and _es_oppo(v)
+    ]
+    ventas_pdv = [v for v in ventas_oppo if _norm(v.get("punto_venta")) == _norm(pdv)]
+    meta = _meta_oppo(_norm(pdv))
+    estado = _estado_campana(OPPO_INICIO, OPPO_FIN, hoy)
+
+    _cabecera_campana(
+        "Calendario de Adviento Oppo",
+        f"Meta diaria: {meta} unidades",
+        OPPO_INICIO,
+        OPPO_FIN,
+    )
+    if _aviso_estado(estado):
+        return
+
+    unidades_hoy = sum(1 for v in ventas_pdv if v.get("fecha_venta") == hoy)
+    col_hoy, col_meta = st.columns(2)
+    col_hoy.metric("Oppo hoy", unidades_hoy)
+    col_meta.metric("Meta diaria", meta)
+    st.progress(min(unidades_hoy / meta, 1.0))
+
+    if unidades_hoy >= meta:
+        st.success(
+            "Meta diaria cumplida. Escanea el código QR para reclamar el premio "
+            "sorpresa JINCASE."
+        )
+    else:
+        st.caption(
+            f"Faltan **{meta - unidades_hoy} unidades Oppo** para cumplir la meta de hoy."
+        )
+
+    ganadores = _ganadores_oppo_por_dia(ventas_oppo)
+    filas = []
+    for dia in _dias_hasta_hoy(OPPO_INICIO, OPPO_FIN, hoy):
+        unidades = sum(1 for v in ventas_pdv if v.get("fecha_venta") == dia)
+        ganador = ganadores.get(dia)
+        filas.append(
+            {
+                "Fecha": dia.strftime("%d/%m"),
+                "Oppo": unidades,
+                "Meta": meta,
+                "Estado": "Cumplida" if unidades >= meta else f"Faltan {meta - unidades}",
+                "Ganador del día": (
+                    f"{ganador['pdv']} ({ganador['hora']})"
+                    if ganador
+                    else "-"
+                ),
+            }
+        )
+    st.dataframe(pd.DataFrame(filas), hide_index=True)
+
+    st.caption(
+        "Se identifica Oppo cuando la Referencia del Equipo contiene 'OPPO'. "
+        "El primer PDV que cumpla su meta diaria y escanee el QR gana el premio "
+        "sorpresa JINCASE."
+    )
+
+
+# ================= VISTA DEL VENDEDOR =================
+def render_meta_volante(cliente, pdv, nombre_pdv):
+    """Muestra las 4 metas volantes para el PDV seleccionado.
+
+    Llamada desde app.py tras elegir PDV. Si hoy está fuera de todas las
+    campañas, cada pestaña muestra su aviso.
     """
     hoy = datetime.date.today()
+    ventas = _consultar_ventas(cliente, FECHA_MIN, FECHA_MAX)
 
-    st.markdown("---")
-    st.markdown("### 🏁 Meta Volante — Puntos por PDV y Producto")
-    st.caption(
-        f"Campaña del {FECHA_INICIO.day} al {FECHA_FIN.day} de {MES_CAMPANA} "
-        f"{FECHA_INICIO.year}. {REGLA_CIERRE}"
+    st.markdown(
+        f"""
+        <div style="text-align:center; padding:22px; border:2px solid #DA291C;
+                    border-radius:12px; background:linear-gradient(135deg,#FFF0EF,#FFFFFF);">
+            <div style="font-size:28px; font-weight:bold; color:#DA291C;">
+                4 metas volantes de diciembre
+            </div>
+            <div style="font-size:16px; color:#DA291C; margin-top:4px;">
+                ¡Cierra el año con todo!
+            </div>
+            <div style="font-size:14px; color:#666; margin-top:8px;">
+                Punto de venta: {nombre_pdv} ({pdv})
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
-    if hoy < FECHA_INICIO:
-        st.info("📅 La campaña aún no ha comenzado.")
-        return
-    if hoy <= FECHA_FIN:
-        st.info("🟢 Campaña en curso.")
-    else:
-        st.info("⚫ Campaña finalizada.")
-
-    try:
-        respuesta = (
-            cliente.table("ventas")
-            .select("punto_venta, fecha_venta, tipo_venta, valor_equipo_claro, acceso, referencia, claro_up")
-            .gte("fecha_venta", FECHA_INICIO.isoformat())
-            .lte("fecha_venta", FECHA_FIN.isoformat())
-            .execute()
-        )
-    except Exception as e:
-        st.warning(f"No se pudieron consultar las ventas de la campaña: {e}")
+    if ventas is None:
+        st.warning("No se pudieron consultar las ventas de las campañas.")
         return
 
-    ventas_totales = respuesta.data or []
+    ventas_pdv = [v for v in ventas if _norm(v.get("punto_venta")) == _norm(pdv)]
 
-    ventas_por_pdv = {}
-    for v in ventas_totales:
-        pdv = v.get("punto_venta")
+    tab_navidena, tab_pospago, tab_bono, tab_oppo = st.tabs(
+        [
+            "Incentivo Navideño",
+            "Incentivo Pospago",
+            "Bono Especial Kit",
+            "Calendario Oppo",
+        ]
+    )
+    with tab_navidena:
+        _render_navidena(ventas_pdv, hoy)
+    with tab_pospago:
+        _render_pospago(ventas_pdv, hoy)
+    with tab_bono:
+        _render_bono_kit(ventas_pdv, hoy)
+    with tab_oppo:
+        _render_oppo(ventas, pdv, hoy)
+
+
+# ================= VISTA ADMIN: SEGUIMIENTO =================
+def _resumen_navidena(ventas, pdv_disponibles, hoy):
+    ventas_rango = [v for v in ventas if _en_rango(v, NAVIDENA_INICIO, NAVIDENA_FIN)]
+    todos = _todos_los_pdv(ventas, pdv_disponibles)
+    conteo = {}
+    for venta in ventas_rango:
+        pdv = _norm(venta.get("punto_venta"))
         if not pdv:
             continue
-        ventas_por_pdv.setdefault(pdv, []).append(v)
+        financiera = _norm(venta.get("financiera")).replace(" ", "")
+        if financiera in NAVIDENA_FINANCIERAS:
+            conteo[pdv] = conteo.get(pdv, 0) + 1
 
-    todos_los_pdv = dict(pdv_disponibles)
-    for pdv in ventas_por_pdv:
-        todos_los_pdv.setdefault(pdv, pdv)
-
-    minimo = NIVELES[-1]["puntos"]
+    estado = _estado_campana(NAVIDENA_INICIO, NAVIDENA_FIN, hoy)
+    st.caption(
+        f"Del {NAVIDENA_INICIO.day} al {NAVIDENA_FIN.day} de diciembre. "
+        f"{_pesos(NAVIDENA_BONO_UNIDAD)} por crédito a partir de {NAVIDENA_META}."
+    )
+    if estado == "no_iniciada":
+        st.info("La campaña aún no ha comenzado.")
+        return
 
     filas = []
-    totales = {clave: 0 for clave in DESGLOSE_COLUMNAS}
-    total_puntos = 0
-    total_ventas = 0
-    pdv_participantes = 0
-    for pdv, nombre in todos_los_pdv.items():
-        ventas_pdv = ventas_por_pdv.get(pdv, [])
-        desglose = calcular_puntos(ventas_pdv)
-        nivel = nivel_alcanzado(desglose["puntos"])
-        fila = {"Código": pdv, "PDV": nombre}
-        for clave, etiqueta in DESGLOSE_COLUMNAS.items():
-            fila[etiqueta] = desglose[clave]
-            totales[clave] += desglose[clave]
-        fila["Ventas"] = len(ventas_pdv)
-        fila["Puntos"] = desglose["puntos"]
-        fila["Premio"] = formatear_premio(nivel["premio"]) if nivel else "Sin premio"
-        total_puntos += desglose["puntos"]
-        total_ventas += len(ventas_pdv)
-        if desglose["puntos"] > 0:
-            pdv_participantes += 1
-        filas.append(fila)
+    total_creditos = 0
+    total_bono = 0
+    for pdv, nombre in todos.items():
+        creditos = conteo.get(pdv, 0)
+        bono = _bono_navidena(creditos)
+        filas.append(
+            {
+                "Código": pdv,
+                "PDV": nombre,
+                "Créditos": creditos,
+                "Meta": NAVIDENA_META,
+                "Bono": bono,
+                "Estado": "Desbloqueado" if creditos >= NAVIDENA_META else "Pendiente",
+            }
+        )
+        total_creditos += creditos
+        total_bono += bono
 
     if not filas:
         st.info("No hay puntos de venta registrados.")
         return
 
-    df_res = pd.DataFrame(filas)
-    df_res = df_res.sort_values(["Puntos", "Ventas"], ascending=False, ignore_index=True)
+    filas.append(
+        {
+            "Código": "TOTAL",
+            "PDV": "TOTAL",
+            "Créditos": total_creditos,
+            "Meta": NAVIDENA_META,
+            "Bono": total_bono,
+            "Estado": "",
+        }
+    )
+    df = pd.DataFrame(filas)
+    st.dataframe(
+        df,
+        hide_index=True,
+        column_config={"Bono": st.column_config.NumberColumn("Bono", format="$%.0f")},
+    )
+    st.caption(f"Créditos acumulados: {total_creditos}. Bono total: {_pesos(total_bono)}.")
 
-    fila_total = {"Código": "TOTAL", "PDV": "TOTAL"}
-    for clave, etiqueta in DESGLOSE_COLUMNAS.items():
-        fila_total[etiqueta] = totales[clave]
-    fila_total["Ventas"] = total_ventas
-    fila_total["Puntos"] = total_puntos
-    fila_total["Premio"] = ""
 
-    df_res = pd.concat([df_res, pd.DataFrame([fila_total])], ignore_index=True)
+def _resumen_pospago(ventas, pdv_disponibles, hoy):
+    ventas_rango = [v for v in ventas if _en_rango(v, POSPAGO_INICIO, POSPAGO_FIN)]
+    todos = _todos_los_pdv(ventas, pdv_disponibles)
+    conteo = {}
+    for venta in ventas_rango:
+        if _norm(venta.get("tipo_venta")) != "POSTPAGO":
+            continue
+        pdv = _norm(venta.get("punto_venta"))
+        if pdv:
+            conteo[pdv] = conteo.get(pdv, 0) + 1
 
-    cols_puntos, cols_premio, cols_pdv = st.columns(3)
-    with cols_puntos:
-        st.metric("Puntos acumulados", f"{total_puntos}")
-    with cols_premio:
-        st.metric("PDV con puntos", f"{pdv_participantes}")
-    with cols_pdv:
-        st.metric("Mínimo para premio", f"{minimo} puntos")
+    estado = _estado_campana(POSPAGO_INICIO, POSPAGO_FIN, hoy)
+    st.caption(
+        f"Del {POSPAGO_INICIO.day} al {POSPAGO_FIN.day} de diciembre. "
+        "El premio es el nivel más alto alcanzado (no acumulativo)."
+    )
+    if estado == "no_iniciada":
+        st.info("La campaña aún no ha comenzado.")
+        return
 
-    def resaltar(fila):
-        if fila["PDV"] == "TOTAL":
-            return ["background-color: #F5F5F5; font-weight: bold;" for _ in fila]
-        if fila["Puntos"] >= minimo:
-            return ["background-color: #E8F5E9;" for _ in fila]
-        return ["" for _ in fila]
+    filas = []
+    total_pospagos = 0
+    for pdv, nombre in todos.items():
+        cantidad = conteo.get(pdv, 0)
+        nivel = _nivel_pospago(cantidad)
+        siguiente = _siguiente_nivel_pospago(cantidad)
+        filas.append(
+            {
+                "Código": pdv,
+                "PDV": nombre,
+                "Pospagos": cantidad,
+                "Premio": nivel["premio"] if nivel else "Sin premio",
+                "Siguiente": (
+                    f"{siguiente['premio']} ({siguiente['cantidad']})"
+                    if siguiente
+                    else "Máximo"
+                ),
+            }
+        )
+        total_pospagos += cantidad
+
+    if not filas:
+        st.info("No hay puntos de venta registrados.")
+        return
+
+    filas.append(
+        {
+            "Código": "TOTAL",
+            "PDV": "TOTAL",
+            "Pospagos": total_pospagos,
+            "Premio": "",
+            "Siguiente": "",
+        }
+    )
+    st.dataframe(pd.DataFrame(filas), hide_index=True)
+    st.caption(f"Pospagos acumulados: {total_pospagos}.")
+
+
+def _resumen_bono_kit(ventas, hoy):
+    ventas_rango = [v for v in ventas if _en_rango(v, BONO_KIT_INICIO, BONO_KIT_FIN)]
+    grupos = _bono_kit_por_asesor(ventas_rango)
+
+    estado = _estado_campana(BONO_KIT_INICIO, BONO_KIT_FIN, hoy)
+    st.caption(
+        f"Del {BONO_KIT_INICIO.day} al {BONO_KIT_FIN.day} de diciembre. "
+        f"{_pesos(BONO_KIT_VALOR)} por equipo cuyo IMEI esté en la lista. "
+        "Bonos antes del 24 de diciembre."
+    )
+    if estado == "no_iniciada":
+        st.info("La campaña aún no ha comenzado.")
+        return
+
+    if not grupos:
+        st.info("Aún no hay equipos de la lista vendidos.")
+        return
+
+    filas = [
+        {
+            "Asesor": g["nombre"],
+            "Cédula": g["cedula"],
+            "Equipos": g["equipos"],
+            "Bono": g["equipos"] * BONO_KIT_VALOR,
+        }
+        for g in grupos.values()
+    ]
+    df = pd.DataFrame(filas).sort_values(
+        ["Equipos", "Asesor"], ascending=[False, True], ignore_index=True
+    )
+    total_equipos = int(df["Equipos"].sum())
+    total_bono = total_equipos * BONO_KIT_VALOR
+    fila_total = {
+        "Asesor": "TOTAL",
+        "Cédula": "",
+        "Equipos": total_equipos,
+        "Bono": total_bono,
+    }
+    df = pd.concat([df, pd.DataFrame([fila_total])], ignore_index=True)
 
     st.dataframe(
-        df_res.style.apply(resaltar, axis=1),
-        use_container_width=True,
+        df,
         hide_index=True,
+        column_config={"Bono": st.column_config.NumberColumn("Bono", format="$%.0f")},
     )
-
-    csv_resumen = df_res.to_csv(index=False).encode("utf-8")
-    st.download_button(
-        label="📥 Exportar resumen Meta Volante (CSV)",
-        data=csv_resumen,
-        file_name=f"meta_volante_{FECHA_INICIO.isoformat()}_{FECHA_FIN.isoformat()}.csv",
-        mime="text/csv",
-    )
-
     st.caption(
-        "Puntos: iPhone 16 E = 8 · equipo < $1.500.000 = 1 · equipo ≥ $1.500.000 = 2 · "
-        "DTH = 1 · Pospago = 2 · Acceso = 3 · Claro Up = 2. "
-        f"Se resaltan los PDV con al menos {minimo} puntos."
+        f"Equipos de la lista: {total_equipos}. Bono total a entregar: {_pesos(total_bono)}."
     )
 
 
-def resultados_meta_volante(cliente, pdv_disponibles):
-    """Muestra los resultados finales de la campaña para los administradores.
+def _resumen_oppo(ventas, pdv_disponibles, hoy):
+    ventas_oppo = [
+        v for v in ventas if _en_rango(v, OPPO_INICIO, OPPO_FIN) and _es_oppo(v)
+    ]
+    todos = _todos_los_pdv(ventas, pdv_disponibles)
+    estado = _estado_campana(OPPO_INICIO, OPPO_FIN, hoy)
+    st.caption(
+        f"Del {OPPO_INICIO.day} al {OPPO_FIN.day} de diciembre. "
+        "Meta diaria por PDV; gana el primero que la cumpla y escanee el QR."
+    )
+    if estado == "no_iniciada":
+        st.info("La campaña aún no ha comenzado.")
+        return
 
-    Tabla con TODOS los puntos de venta (los que no registraron ventas en la
-    campaña aparecen con 0 puntos) y bloque de ganadores. Solo se muestra cuando
-    la campaña ya terminó (hoy > FECHA_FIN).
-    """
+    if estado == "en_curso":
+        conteo_hoy = {}
+        for venta in ventas_oppo:
+            if venta.get("fecha_venta") != hoy:
+                continue
+            pdv = _norm(venta.get("punto_venta"))
+            if pdv:
+                conteo_hoy[pdv] = conteo_hoy.get(pdv, 0) + 1
+
+        filas = []
+        for pdv, nombre in todos.items():
+            meta = _meta_oppo(pdv)
+            unidades = conteo_hoy.get(pdv, 0)
+            filas.append(
+                {
+                    "Código": pdv,
+                    "PDV": nombre,
+                    "Oppo hoy": unidades,
+                    "Meta": meta,
+                    "Estado": "Cumplida" if unidades >= meta else f"Faltan {meta - unidades}",
+                }
+            )
+        st.markdown("**Avance de hoy**")
+        st.dataframe(pd.DataFrame(filas), hide_index=True)
+
+    ganadores = _ganadores_oppo_por_dia(ventas_oppo)
+    if ganadores:
+        filas_ganadores = [
+            {
+                "Fecha": dia.strftime("%d/%m"),
+                "PDV ganador": todos.get(datos["pdv"], datos["pdv"]),
+                "Hora": datos["hora"],
+            }
+            for dia, datos in sorted(ganadores.items())
+        ]
+        st.markdown("**Ganadores por día**")
+        st.dataframe(pd.DataFrame(filas_ganadores), hide_index=True)
+    else:
+        st.info("Aún no hay un PDV ganador de la meta diaria.")
+
+
+def resumen_meta_volante(cliente, pdv_disponibles):
+    """Seguimiento de las 4 campañas para administradores (durante y después)."""
     hoy = datetime.date.today()
+    ventas = _consultar_ventas(cliente, FECHA_MIN, FECHA_MAX)
 
-    if hoy <= FECHA_FIN:
-        st.info("📅 La campaña aún no ha terminado. Los resultados finales se publicarán al cierre.")
+    st.markdown("---")
+    st.markdown("### Metas volantes de diciembre — seguimiento")
+    st.caption("Cuatro campañas simultáneas: Navideño, Pospago, Bono Kit y Calendario Oppo.")
+
+    if ventas is None:
+        st.warning("No se pudieron consultar las ventas de las campañas.")
+        return
+
+    tab_navidena, tab_pospago, tab_bono, tab_oppo = st.tabs(
+        [
+            "Incentivo Navideño",
+            "Incentivo Pospago",
+            "Bono Especial Kit",
+            "Calendario Oppo",
+        ]
+    )
+    with tab_navidena:
+        _resumen_navidena(ventas, pdv_disponibles, hoy)
+    with tab_pospago:
+        _resumen_pospago(ventas, pdv_disponibles, hoy)
+    with tab_bono:
+        _resumen_bono_kit(ventas, hoy)
+    with tab_oppo:
+        _resumen_oppo(ventas, pdv_disponibles, hoy)
+
+
+# ================= VISTA ADMIN: RESULTADOS FINALES =================
+def resultados_meta_volante(cliente, pdv_disponibles):
+    """Resultados finales de cada campaña, una vez terminada."""
+    hoy = datetime.date.today()
+    finalizadas = [
+        hoy > NAVIDENA_FIN,
+        hoy > POSPAGO_FIN,
+        hoy > BONO_KIT_FIN,
+        hoy > OPPO_FIN,
+    ]
+    if not any(finalizadas):
+        st.markdown("---")
+        st.caption(
+            "Los resultados finales de cada meta volante se publicarán al cierre "
+            "de su campaña."
+        )
+        return
+
+    ventas = _consultar_ventas(cliente, FECHA_MIN, FECHA_MAX)
+    if ventas is None:
+        st.warning("No se pudieron consultar las ventas de las campañas.")
         return
 
     st.markdown("---")
-    st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
-    st.markdown(
-        f"""
-        <div style="text-align:center; padding:20px; border:2px solid #DA291C;
-                    border-radius:12px; background:linear-gradient(135deg,#FFF0EF,#FFFFFF);">
-            <div style="font-size:26px; font-weight:bold; color:#DA291C;">
-                🏆 Resultados Meta Volante
-            </div>
-            <div style="font-size:15px; color:#666; margin-top:8px;">
-                Campaña del {FECHA_INICIO.day} al {FECHA_FIN.day} de {MES_CAMPANA} {FECHA_INICIO.year} — cierre de resultados
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    st.markdown("### Resultados finales de las metas volantes")
 
-    respuesta = cliente.table("ventas").select(
-        "punto_venta, fecha_venta, tipo_venta, valor_equipo_claro, acceso, referencia, claro_up"
-    ).gte("fecha_venta", FECHA_INICIO.isoformat()).lte("fecha_venta", FECHA_FIN.isoformat()).execute()
-    ventas_totales = respuesta.data or []
-
-    ventas_por_pdv = {}
-    for v in ventas_totales:
-        pdv = v.get("punto_venta")
-        if not pdv:
-            continue
-        ventas_por_pdv.setdefault(pdv, []).append(v)
-
-    # Asegurar que aparezcan todos los PDV registrados, aunque no vendan.
-    for pdv in pdv_disponibles:
-        ventas_por_pdv.setdefault(pdv, [])
-
-    minimo = NIVELES[-1]["puntos"]
-
-    filas = []
-    for pdv, ventas_pdv in ventas_por_pdv.items():
-        desglose = calcular_puntos(ventas_pdv)
-        puntos = desglose["puntos"]
-        nivel = nivel_alcanzado(puntos)
-        fila = {
-            "Código": pdv,
-            "PDV": pdv_disponibles.get(pdv, pdv),
-            "Ventas": len(ventas_pdv),
-        }
-        for clave, etiqueta in DESGLOSE_COLUMNAS.items():
-            fila[etiqueta] = desglose[clave]
-        fila["Puntos"] = puntos
-        fila["Premio"] = formatear_premio(nivel["premio"]) if nivel else "Sin premio"
-        fila["Ganador"] = "Sí" if nivel else "No"
-        filas.append(fila)
-
-    if not filas:
-        st.info("No hay puntos de venta ni ventas registradas para esta campaña.")
-        return
-
-    df_res = pd.DataFrame(filas)
-    df_res = df_res.sort_values(["Puntos", "Ventas"], ascending=False, ignore_index=True)
-
-    # ===== Bloque de ganadores =====
-    ganadores = df_res[df_res["Puntos"] >= minimo] if not df_res.empty else df_res
-    st.markdown("### 🎖️ Ganadores")
-    if ganadores.empty:
-        st.info(f"Ningún punto de venta alcanzó el mínimo de {minimo} puntos.")
-    else:
-        cols = st.columns(min(len(ganadores), 3))
-        for col, (_, fila) in zip(cols, ganadores.head(3).iterrows()):
-            with col:
-                st.metric(
-                    label=f"🏆 {fila['PDV']}",
-                    value=f"{int(fila['Puntos'])} puntos",
-                    delta=fila["Premio"],
-                    help=f"Código: {fila['Código']}",
-                )
-
-    # ===== Tabla resumen general (todos los PDV) =====
-    st.markdown("### 📊 Resumen por Punto de Venta")
-
-    def resaltar_ganador(fila):
-        return ["background-color: #E8F5E9; font-weight: bold;" if fila["Ganador"] == "Sí" else "" for _ in fila]
-
-    df_estilo = df_res.style.apply(resaltar_ganador, axis=1)
-    st.dataframe(df_estilo, use_container_width=True, hide_index=True)
-
-    st.caption(
-        f"🏁 Se resaltan en verde los PDV que alcanzaron al menos {minimo} puntos. "
-        "El premio corresponde al nivel más alto alcanzado (no acumulativo). "
-        "Los PDV sin registro en la campaña aparecen con 0 puntos."
-    )
+    if hoy > NAVIDENA_FIN:
+        st.markdown("#### Incentivo Navideño")
+        _resumen_navidena(ventas, pdv_disponibles, hoy)
+    if hoy > POSPAGO_FIN:
+        st.markdown("#### Incentivo Pospago")
+        _resumen_pospago(ventas, pdv_disponibles, hoy)
+    if hoy > BONO_KIT_FIN:
+        st.markdown("#### Bono Especial Kit")
+        _resumen_bono_kit(ventas, hoy)
+    if hoy > OPPO_FIN:
+        st.markdown("#### Calendario de Oppo")
+        _resumen_oppo(ventas, pdv_disponibles, hoy)
